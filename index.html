@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EpicentroCL — Monitor Sísmico de Chile</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    body { display: flex; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+
+    #panel {
+      width: 370px; min-width: 330px; background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow-y: auto; z-index: 500;
+    }
+    .brand { display: flex; align-items: center; justify-content: space-between; }
+    .brand h1 { font-size: 1.25rem; letter-spacing: -0.02em; color: #fff; }
+    .brand h1 span { color: var(--accent); }
+    .badge-live {
+      font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.15); color: #4ade80; border: 1px solid rgba(74, 222, 128, 0.35);
+    }
+    .sub { font-size: 0.76rem; color: var(--muted); margin-top: 2px; }
+
+    .grupo { display: flex; flex-direction: column; gap: 6px; }
+    label { font-size: 0.72rem; color: #cbd5e1; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; }
+    select, input, button {
+      padding: 8px 10px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--text); font-size: 0.88rem;
+    }
+    .fila { display: flex; gap: 8px; }
+    .fila > * { flex: 1; }
+    button { cursor: pointer; background: #2563eb; border-color: #2563eb; font-weight: 600; transition: 0.15s; }
+    button:hover { background: #1d4ed8; }
+    button.sec { background: var(--card); border-color: var(--border); }
+    button.sec:hover { background: #334155; }
+    button.activo { background: #d97706; border-color: #d97706; color: #fff; }
+
+    .stats {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+      background: var(--bg); padding: 10px; border-radius: 8px; border: 1px solid var(--border);
+    }
+    .stat-num { font-size: 1.25rem; font-weight: 800; color: var(--accent); }
+    .stat-lbl { font-size: 0.72rem; color: var(--muted); }
+
+    #detalleCard {
+      display: none; background: #0f172a; border: 1px solid var(--accent);
+      border-radius: 8px; padding: 12px; font-size: 0.82rem; line-height: 1.5;
+    }
+    #detalleCard .det-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    #detalleCard .det-mag { font-size: 1.1rem; font-weight: 800; }
+    #detalleCard .det-close { background: transparent; border: none; color: var(--muted); font-size: 1rem; padding: 0 4px; }
+    #detalleCard .det-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; font-size: 0.78rem; }
+    #detalleCard .det-grid div { background: var(--card); padding: 6px 8px; border-radius: 5px; }
+    #detalleCard .det-grid span { display: block; font-size: 0.68rem; color: var(--muted); text-transform: uppercase; }
+    #detalleCard a.btn-csn {
+      display: inline-block; margin-top: 10px; text-decoration: none; color: #fff; background: #2563eb;
+      padding: 6px 10px; border-radius: 6px; font-size: 0.78rem; font-weight: 600;
+    }
+
+    #lista {
+      flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+      border-top: 1px solid var(--border); padding-top: 10px; min-height: 140px;
+    }
+    .item {
+      padding: 8px 10px; background: var(--bg); border-radius: 6px; border-left: 4px solid var(--accent);
+      cursor: pointer; font-size: 0.82rem; transition: background 0.12s;
+    }
+    .item:hover { background: #172554; }
+    .item-top { display: flex; justify-content: space-between; font-weight: 700; }
+    .item-time { font-size: 0.72rem; color: var(--muted); margin-top: 3px; }
+
+    #map { flex: 1; height: 100%; }
+    .leyenda {
+      background: rgba(15, 23, 42, 0.92); color: var(--text); padding: 10px 12px;
+      border-radius: 8px; border: 1px solid var(--border); font-size: 0.76rem; line-height: 1.65;
+    }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    .footer-note { font-size: 0.7rem; color: var(--muted); text-align: center; padding-top: 4px; }
+
+    @media (max-width: 800px) {
+      body { flex-direction: column-reverse; }
+      #panel { width: 100%; height: 48vh; min-width: 0; border-right: none; border-top: 1px solid var(--border); }
+      #map { height: 52vh; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="panel">
+    <div>
+      <div class="brand">
+        <h1>Epicentro<span>CL</span></h1>
+        <span class="badge-live">AUTO 5 MIN</span>
+      </div>
+      <div class="sub" id="estadoTxt">Conectando con la base de datos...</div>
+    </div>
+
+    <div class="grupo">
+      <label>Periodo (por defecto: Año)</label>
+      <div class="fila">
+        <select id="modo">
+          <option value="anio" selected>Por Año</option>
+          <option value="mes">Por Mes</option>
+          <option value="dia">Por Día</option>
+        </select>
+        <input id="valorFecha" type="number" min="2010" max="2035" />
+      </div>
+    </div>
+
+    <div class="grupo">
+      <label>Base horaria del filtro</label>
+      <select id="baseHoraria">
+        <option value="local" selected>Hora Local (Chile)</option>
+        <option value="utc">Hora Universal (UTC)</option>
+      </select>
+    </div>
+
+    <div class="grupo">
+      <label>Territorio</label>
+      <select id="zona">
+        <option value="todo">Todo el territorio de Chile</option>
+        <option value="norte_grande">Norte Grande (17.5°S – 26°S)</option>
+        <option value="norte_chico">Norte Chico (26°S – 32.2°S)</option>
+        <option value="zona_central">Zona Central (32.2°S – 36.5°S)</option>
+        <option value="zona_sur">Zona Sur (36.5°S – 43.5°S)</option>
+        <option value="zona_austral">Zona Austral (43.5°S – 56.5°S)</option>
+      </select>
+      <div class="fila">
+        <button id="btnRect" class="sec" type="button">Dibujar zona</button>
+        <button id="btnLimpiarArea" class="sec" type="button">Quitar zona</button>
+      </div>
+    </div>
+
+    <div class="grupo">
+      <label>Magnitud mínima: <span id="magVal">0.0</span></label>
+      <input id="magMin" type="range" min="0" max="7" step="0.5" value="0" />
+    </div>
+
+    <div class="stats">
+      <div><div class="stat-num" id="stTotal">0</div><div class="stat-lbl">Sismos mostrados</div></div>
+      <div><div class="stat-num" id="stMax">—</div><div class="stat-lbl">Magnitud máxima</div></div>
+    </div>
+
+    <!-- Ficha detallada del evento seleccionado -->
+    <div id="detalleCard"></div>
+
+    <div id="lista"></div>
+
+    <div class="footer-note">Fuente oficial: Centro Sismológico Nacional (U. de Chile)</div>
+  </aside>
+
+  <main id="map"></main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // =========================================================================
+    // PEGA AQUÍ LA URL DE TU APLICACIÓN WEB DE GOOGLE APPS SCRIPT (.../exec)
+    // =========================================================================
+    const API_URL = "https://script.google.com/macros/s/AKfycbx8dOoeA5mVPZPB6AR5MwlDgCjHNS7OiUhOaW_ZwnaNUpyEd3Y4PCbvDKP3Nwpa3LseIQ/exec";
+    // =========================================================================
+
+    const MACROZONAS = {
+      todo: null,
+      norte_grande: [-26.0, -17.5, -75.0, -66.5],
+      norte_chico: [-32.2, -26.0, -75.0, -69.0],
+      zona_central: [-36.5, -32.2, -76.0, -69.5],
+      zona_sur: [-43.5, -36.5, -77.0, -70.5],
+      zona_austral: [-56.5, -43.5, -78.0, -66.0]
+    };
+
+    const map = L.map("map", { preferCanvas: true }).setView([-34.0, -71.0], 5);
+    const capaSatelital = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri | Datos: CSN U. de Chile",
+        maxZoom: 18
+      }
+    );
+
+    const capaRelieve = L.tileLayer(
+      "https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png",
+      {
+        attribution: "&copy; OpenStreetMap &copy; OpenTopoMap | Datos: CSN U. de Chile",
+        maxZoom: 17
+      }
+    );
+
+    const capaOSM = L.tileLayer(
+      "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      {
+        attribution: "&copy; OpenStreetMap | Datos: CSN U. de Chile",
+        maxZoom: 19,
+        referrerPolicy: "strict-origin-when-cross-origin"
+      }
+    );
+
+    // Mapa por defecto (funciona tanto en tu PC como en GitHub Pages)
+    capaSatelital.addTo(map);
+
+    L.control.layers({
+      "Satelital": capaSatelital,
+      "Relieve (Topo)": capaRelieve,
+      "Calles (OSM)": capaOSM
+    }).addTo(map);
+
+    const canvasRenderer = L.canvas({ padding: 0.5 });
+    const capaSismos = L.layerGroup().addTo(map);
+
+    const leyenda = L.control({ position: "bottomright" });
+    leyenda.onAdd = () => {
+      const div = L.DomUtil.create("div", "leyenda");
+      div.innerHTML = `
+        <strong>Magnitud</strong><br>
+        <span class="dot" style="background:#38bdf8"></span>&lt; 3.0<br>
+        <span class="dot" style="background:#4ade80"></span>3.0 – 3.9<br>
+        <span class="dot" style="background:#facc15"></span>4.0 – 4.9<br>
+        <span class="dot" style="background:#fb923c"></span>5.0 – 5.9<br>
+        <span class="dot" style="background:#ef4444"></span>&ge; 6.0
+      `;
+      return div;
+    };
+    leyenda.addTo(map);
+
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+    const colorMag = m => m >= 6 ? "#ef4444" : m >= 5 ? "#fb923c" : m >= 4 ? "#facc15" : m >= 3 ? "#4ade80" : "#38bdf8";
+    const radioMag = m => Math.max(3.5, Math.min(20, (m - 1.5) * 3.0));
+    const pad = n => String(n).padStart(2, "0");
+
+    const elModo = document.getElementById("modo");
+    const elFecha = document.getElementById("valorFecha");
+    const elBase = document.getElementById("baseHoraria");
+    const elZona = document.getElementById("zona");
+    const elMag = document.getElementById("magMin");
+    const elMagVal = document.getElementById("magVal");
+    const elEstado = document.getElementById("estadoTxt");
+    const elDetalle = document.getElementById("detalleCard");
+
+    const hoy = new Date();
+    const hoyISO = `${hoy.getFullYear()}-${pad(hoy.getMonth() + 1)}-${pad(hoy.getDate())}`;
+    elFecha.value = String(hoy.getFullYear()); // Por defecto: año actual
+
+    function ajustarInputFecha() {
+      if (elModo.value === "anio") {
+        elFecha.type = "number";
+        elFecha.min = "2010";
+        elFecha.max = "2035";
+        elFecha.value = String(hoy.getFullYear());
+      } else if (elModo.value === "mes") {
+        elFecha.type = "month";
+        elFecha.value = hoyISO.slice(0, 7);
+      } else {
+        elFecha.type = "date";
+        elFecha.value = hoyISO;
+      }
+    }
+
+    function mostrarDetalle(s) {
+      const color = colorMag(s.mg);
+      const linkValido = s.ur && s.ur.startsWith("https://sismologia.cl/");
+      elDetalle.style.display = "block";
+      elDetalle.style.borderColor = color;
+      elDetalle.innerHTML = `
+        <div class="det-head">
+          <div class="det-mag" style="color:${color}">M ${s.mg.toFixed(1)} ${esc(s.tm)}</div>
+          <button class="det-close" type="button" onclick="document.getElementById('detalleCard').style.display='none'">✕</button>
+        </div>
+        <div><strong>${esc(s.lg || "Sin referencia geográfica")}</strong></div>
+        <div class="det-grid">
+          <div><span>Hora Local</span>${esc(s.fl)}</div>
+          <div><span>Hora UTC</span>${esc(s.fu)}</div>
+          <div><span>Coordenadas</span>${s.la.toFixed(3)}, ${s.lo.toFixed(3)}</div>
+          <div><span>Profundidad</span>${s.pr !== null ? s.pr + " km" : "—"}</div>
+        </div>
+        ${linkValido ? `<a class="btn-csn" href="${esc(s.ur)}" target="_blank" rel="noopener">Ver informe oficial CSN ↗</a>` : ""}
+      `;
+    }
+
+    // Dibujo de rectángulo en el mapa para filtrar una sección específica
+    let dibujando = false, inicioLatLng = null, rectLayer = null, bboxActivo = null;
+    const btnRect = document.getElementById("btnRect");
+
+    btnRect.addEventListener("click", () => {
+      dibujando = !dibujando;
+      btnRect.classList.toggle("activo", dibujando);
+      map.dragging[dibujando ? "disable" : "enable"]();
+      map.getContainer().style.cursor = dibujando ? "crosshair" : "";
+    });
+
+    document.getElementById("btnLimpiarArea").addEventListener("click", () => {
+      bboxActivo = null;
+      if (rectLayer) { map.removeLayer(rectLayer); rectLayer = null; }
+      aplicarFiltros();
+    });
+
+    map.on("mousedown", e => {
+      if (!dibujando) return;
+      inicioLatLng = e.latlng;
+      if (rectLayer) map.removeLayer(rectLayer);
+      rectLayer = L.rectangle([inicioLatLng, inicioLatLng], { color: "#f59e0b", weight: 2 }).addTo(map);
+    });
+
+    map.on("mousemove", e => {
+      if (!dibujando || !inicioLatLng || !rectLayer) return;
+      rectLayer.setBounds([inicioLatLng, e.latlng]);
+    });
+
+    map.on("mouseup", e => {
+      if (!dibujando || !inicioLatLng) return;
+      const b = L.latLngBounds(inicioLatLng, e.latlng);
+      bboxActivo = [b.getSouth(), b.getNorth(), b.getWest(), b.getEast()];
+      dibujando = false;
+      inicioLatLng = null;
+      btnRect.classList.remove("activo");
+      map.dragging.enable();
+      map.getContainer().style.cursor = "";
+      aplicarFiltros();
+    });
+
+    let sismosAnio = [];
+    let anioCargado = null;
+    let ultimaSync = "—";
+    let segundosRestantes = 300;
+
+    async function cargarDatosAnio(anio) {
+      if (!API_URL || API_URL.includes("PEGA_AQUI")) {
+        elEstado.textContent = "Falta configurar API_URL en index.html";
+        return;
+      }
+      elEstado.textContent = `Cargando registros de ${anio}...`;
+      try {
+        const res = await fetch(`${API_URL}?anio=${encodeURIComponent(anio)}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        sismosAnio = data.sismos || [];
+        anioCargado = anio;
+        ultimaSync = data.ultima_sync || "—";
+        segundosRestantes = 300;
+        aplicarFiltros();
+      } catch (err) {
+        elEstado.textContent = "Error de conexión: " + err.message;
+      }
+    }
+
+    function aplicarFiltros() {
+      const prefijo = String(elFecha.value || "").trim();
+      const anioPedido = prefijo.slice(0, 4);
+      if (/^\d{4}$/.test(anioPedido) && anioPedido !== anioCargado) {
+        cargarDatosAnio(anioPedido);
+        return;
+      }
+
+      const campoFecha = elBase.value === "utc" ? "fu" : "fl";
+      const magMin = parseFloat(elMag.value) || 0;
+      const limites = bboxActivo || MACROZONAS[elZona.value] || null;
+
+      const filtrados = sismosAnio.filter(s => {
+        if (prefijo && !s[campoFecha].startsWith(prefijo)) return false;
+        if (s.mg < magMin) return false;
+        if (limites) {
+          if (s.la < limites[0] || s.la > limites[1] || s.lo < limites[2] || s.lo > limites[3]) {
+            return false;
+          }
+        }
+        return true;
+      });
+
+      filtrados.sort((a, b) => (a[campoFecha] < b[campoFecha] ? 1 : -1));
+      const paraMapa = [...filtrados].sort((a, b) => a.mg - b.mg);
+
+      capaSismos.clearLayers();
+      const marcadores = new Map();
+      let maxMag = 0;
+
+      paraMapa.forEach(s => {
+        if (s.mg > maxMag) maxMag = s.mg;
+        const color = colorMag(s.mg);
+        const mk = L.circleMarker([s.la, s.lo], {
+          renderer: canvasRenderer,
+          radius: radioMag(s.mg),
+          color: "#0b1120",
+          weight: 0.8,
+          fillColor: color,
+          fillOpacity: 0.85
+        }).bindPopup(`
+          <strong>M ${s.mg.toFixed(1)} ${esc(s.tm)}</strong><br>
+          ${esc(s.lg)}<br>
+          <b>Local:</b> ${esc(s.fl)}<br>
+          <b>UTC:</b> ${esc(s.fu)}<br>
+          <b>Profundidad:</b> ${s.pr !== null ? s.pr + " km" : "—"}
+        `);
+        mk.on("click", () => mostrarDetalle(s));
+        capaSismos.addLayer(mk);
+        marcadores.set(s.id, mk);
+      });
+
+      const lista = document.getElementById("lista");
+      lista.innerHTML = "";
+      const frag = document.createDocumentFragment();
+
+      filtrados.slice(0, 150).forEach(s => {
+        const div = document.createElement("div");
+        div.className = "item";
+        div.style.borderLeftColor = colorMag(s.mg);
+        div.innerHTML = `
+          <div class="item-top">
+            <span>M ${s.mg.toFixed(1)} ${esc(s.tm)}</span>
+            <span>${s.pr !== null ? s.pr + " km" : "—"}</span>
+          </div>
+          <div>${esc(s.lg || "Sin referencia")}</div>
+          <div class="item-time">Local: ${esc(s.fl)} · UTC: ${esc(s.fu)}</div>
+        `;
+        div.onclick = () => {
+          map.setView([s.la, s.lo], 9);
+          mostrarDetalle(s);
+          const mk = marcadores.get(s.id);
+          if (mk) mk.openPopup();
+        };
+        frag.appendChild(div);
+      });
+
+      lista.appendChild(frag);
+      document.getElementById("stTotal").textContent = filtrados.length.toLocaleString("es-CL");
+      document.getElementById("stMax").textContent = maxMag ? maxMag.toFixed(1) : "—";
+    }
+
+    elModo.addEventListener("change", () => { ajustarInputFecha(); aplicarFiltros(); });
+    elFecha.addEventListener("change", aplicarFiltros);
+    elBase.addEventListener("change", aplicarFiltros);
+    elZona.addEventListener("change", () => {
+      bboxActivo = null;
+      if (rectLayer) { map.removeLayer(rectLayer); rectLayer = null; }
+      aplicarFiltros();
+    });
+    elMag.addEventListener("input", () => {
+      elMagVal.textContent = Number(elMag.value).toFixed(1);
+      aplicarFiltros();
+    });
+
+    // Actualización automática cada 5 minutos sin perder los filtros ni el zoom
+    setInterval(() => {
+      segundosRestantes--;
+      if (segundosRestantes <= 0) {
+        cargarDatosAnio(anioCargado || String(hoy.getFullYear()));
+      } else {
+        const m = Math.floor(segundosRestantes / 60);
+        const s = pad(segundosRestantes % 60);
+        elEstado.textContent = `CSN Sync: ${ultimaSync} · Refresco en ${m}:${s}`;
+      }
+    }, 1000);
+
+    cargarDatosAnio(String(hoy.getFullYear()));
+  </script>
+</body>
+</html>
