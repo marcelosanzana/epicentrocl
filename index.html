@@ -84,7 +84,7 @@
       background: rgba(15, 23, 42, 0.92); color: var(--text); padding: 10px 12px;
       border-radius: 8px; border: 1px solid var(--border); font-size: 0.76rem; line-height: 1.65;
     }
-    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
     .footer-note { font-size: 0.7rem; color: var(--muted); text-align: center; padding-top: 4px; }
 
     @media (max-width: 800px) {
@@ -142,7 +142,7 @@
 
     <div class="grupo">
       <label>Magnitud mínima: <span id="magVal">0.0</span></label>
-      <input id="magMin" type="range" min="0" max="7" step="0.5" value="0" />
+      <input id="magMin" type="range" min="0" max="9" step="0.5" value="0" />
     </div>
 
     <div class="stats">
@@ -224,7 +224,10 @@
         <span class="dot" style="background:#4ade80"></span>3.0 – 3.9<br>
         <span class="dot" style="background:#facc15"></span>4.0 – 4.9<br>
         <span class="dot" style="background:#fb923c"></span>5.0 – 5.9<br>
-        <span class="dot" style="background:#ef4444"></span>&ge; 6.0
+        <span class="dot" style="background:#ef4444"></span>6.0 – 6.9<br>
+        <span class="dot" style="background:#d946ef"></span>7.0 – 7.9<br>
+        <span class="dot" style="background:#7e22ce"></span>8.0 – 8.9<br>
+        <span class="dot" style="background:#ffffff;border:2px solid #ef4444"></span>&ge; 9.0
       `;
       return div;
     };
@@ -233,8 +236,18 @@
     const esc = s => String(s ?? "").replace(/[&<>"']/g, m => ({
       "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
     }[m]));
-    const colorMag = m => m >= 6 ? "#ef4444" : m >= 5 ? "#fb923c" : m >= 4 ? "#facc15" : m >= 3 ? "#4ade80" : "#38bdf8";
-    const radioMag = m => Math.max(3.5, Math.min(20, (m - 1.5) * 3.0));
+
+    const colorMag = m =>
+      m >= 9.0 ? "#ffffff" :
+      m >= 8.0 ? "#7e22ce" :
+      m >= 7.0 ? "#d946ef" :
+      m >= 6.0 ? "#ef4444" :
+      m >= 5.0 ? "#fb923c" :
+      m >= 4.0 ? "#facc15" :
+      m >= 3.0 ? "#4ade80" :
+      "#38bdf8";
+
+    const radioMag = m => Math.max(3.5, Math.min(26, (m - 1.5) * 3.0));
     const pad = n => String(n).padStart(2, "0");
 
     const elModo = document.getElementById("modo");
@@ -269,7 +282,7 @@
       const color = colorMag(s.mg);
       const linkValido = s.ur && s.ur.startsWith("https://sismologia.cl/");
       elDetalle.style.display = "block";
-      elDetalle.style.borderColor = color;
+      elDetalle.style.borderColor = s.mg >= 9.0 ? "#ef4444" : color;
       elDetalle.innerHTML = `
         <div class="det-head">
           <div class="det-mag" style="color:${color}">M ${s.mg.toFixed(1)} ${esc(s.tm)}</div>
@@ -388,10 +401,10 @@
         const mk = L.circleMarker([s.la, s.lo], {
           renderer: canvasRenderer,
           radius: radioMag(s.mg),
-          color: "#0b1120",
-          weight: 0.8,
+          color: s.mg >= 9.0 ? "#ef4444" : "#0b1120",
+          weight: s.mg >= 9.0 ? 2.2 : 0.8,
           fillColor: color,
-          fillOpacity: 0.85
+          fillOpacity: 0.88
         }).bindPopup(`
           <strong>M ${s.mg.toFixed(1)} ${esc(s.tm)}</strong><br>
           ${esc(s.lg)}<br>
